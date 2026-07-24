@@ -1,0 +1,27 @@
+Matrix m = [1,2,3;4,5,6;7,8,9], m1 = [1;2;3], m2 = [-1,-2,-3;-4,-5,-6;-7,-8,-9], m3;
+
+print m;
+
+print m2;
+
+print m + m2;
+
+m1 = [1,2,3];
+print m1 * m;
+
+Matrix w = 2*[1;1];
+print w;
+
+transformation $f = shifth(1), $g;
+w = $f(m);
+print w;
+$g = shiftv(2);
+m1 = $g(m);
+print m1;
+
+$g = shiftv(-1);
+print $g(m);
+
+transformation $y = shifth(1) * $g * shifth(1);
+
+print $y(m);

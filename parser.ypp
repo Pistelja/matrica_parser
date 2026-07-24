@@ -1,0 +1,251 @@
+%{
+    #include<iostream>
+    #include<map>
+    #include "matrica.hpp"
+    #include <vector>
+    using namespace std;
+
+
+    extern int yylex();
+
+    void yyerror(const std::string &poruka)
+    {
+        std::cerr<<"Sintaksna greska :"<<poruka<<std::endl;
+        exit(EXIT_FAILURE);
+    }   
+    std::map<std::string, Matrica *> promenljive;
+    map<string, vector<pair<char,int>>> transformacije;
+
+%}
+
+%union{
+    vector<int> *v;
+    vector<vector<int>> *r;
+    string *s;
+    int i;
+    Matrica *m;
+    vector<pair<char,int>> *k;
+}
+
+%type<m> M
+%type<r> NIZ_REDOVA
+%type<v> NIZ_BROJEVA
+%type<k> KOMPOZICIJA K
+
+%token<s> id id_T
+%token<i> broj
+%token print matrix transformation shiftv shifth
+
+
+%left '+' '-'
+%left '*'
+
+%debug
+
+%%
+
+
+NIZ_NAREDBI: NIZ_NAREDBI '\n' NAREDBA
+            | NAREDBA
+
+NAREDBA: DEKLARACIJA ';'
+        | print M ';' {
+            $2->ispisi();
+            // delete $2;
+        }
+        | id '=' M ';'{
+            auto it = promenljive.find(*$1);
+            if(it != promenljive.end())
+            {
+                delete it->second;
+                it->second = $3;
+            }
+            else
+            {
+                promenljive[*$1] = $3;
+            }
+            delete $1;
+        }
+        | id_T '=' KOMPOZICIJA ';'{
+            transformacije[*$1] = *$3;
+            delete $1;
+        }
+        |
+        ;
+
+DEKLARACIJA: matrix NIZ_DEKLARACIJA
+            | transformation NIZ_DEKLARACIJAT
+            ;
+
+NIZ_DEKLARACIJA: NIZ_DEKLARACIJA ',' D
+                | D
+                ;
+
+D: id '=' M {
+    auto it = promenljive.find(*$1);
+        if(it != promenljive.end())
+        {
+            delete it->second;
+            it->second = $3;
+        }
+        else
+        {
+            promenljive[*$1] = $3;
+        }
+        delete $1;
+}
+  | id {
+    auto it = promenljive.find(*$1);
+    if(it != promenljive.end())
+    {
+        yyerror("Promenljiva je vec deklarisana! ");
+    }
+  }
+  ;
+
+NIZ_DEKLARACIJAT: NIZ_DEKLARACIJAT ',' T
+                | T
+                ;
+
+T: id_T '=' KOMPOZICIJA {
+    transformacije[*$1] = *$3;
+    delete $1;
+  }
+   | id_T {
+    auto it = transformacije.find(*$1);
+    if(it != transformacije.end())
+    {
+        yyerror("Promenljiva je vec deklarisana! ");
+    }
+  }
+   ;
+
+KOMPOZICIJA: KOMPOZICIJA '*' K {
+    $$ = $1;
+    for(auto &element: *$3)
+    {
+        $$->push_back(element);
+    }
+    delete $3;
+}
+            | K {
+                $$ = $1;
+
+            }
+            ;
+
+K: shiftv '('broj')' {
+    $$ = new vector<pair<char,int>>();
+    $$->push_back(make_pair('v',$3));
+  }
+  | shifth '('broj')'{
+    $$ = new vector<pair<char,int>>();
+    $$->push_back(make_pair('h',$3));
+  }
+  | id_T{
+        auto it = transformacije.find(*$1);
+            if (it == transformacije.end()) {
+                yyerror("Transformacija nije deklarisana!");
+            }
+            $$ = new vector<pair<char,int>>(it->second);
+            delete $1;
+  } 
+  ;
+
+M:  M '+' M {
+    $$ = new Matrica(*$1 + *$3);
+    delete $1;
+    delete $3;
+}
+  | M '*' M {
+    $$ = new Matrica((*$1)*(*$3));
+    delete $1;
+    delete $3;
+  }
+  | broj '*' M {
+    $$ = new Matrica($3->pomnoziSkalarom($1));
+    delete $3;
+  }
+  | M '-' M {
+    $$ = new Matrica(*$1 - *$3);
+    delete $1;
+    delete $3;
+  }
+  | '[' NIZ_REDOVA ']' {
+    $$ = new Matrica(*$2);
+  } 
+  | id_T '('id')' {
+    auto it1 = promenljive.find(*$3);
+    if(it1 == promenljive.end())
+    {
+        yyerror("Matrica nije deklarisana!");
+    }
+    $$ = new Matrica(*(it1->second));
+    auto it = transformacije.find(*$1);
+    if(it == transformacije.end())
+    {
+        yyerror("Data transformacija nije definisana! ");
+    }
+    int n = it->second.size();
+    for(int i = 0; i < n; i++)
+    {
+        if(it->second[i].first == 'v')
+        {
+            $$->shiftv(it->second[i].second);
+        }
+        else if(it->second[i].first == 'h')
+        {
+            $$->shifth(it->second[i].second);
+        }
+        else
+        {
+            yyerror("Greska  nepostojeca shift metoda");
+        }
+    }
+    // delete $3;
+  }
+  | id {
+    auto it = promenljive.find(*$1);
+    if(it == promenljive.end())
+    {
+        yyerror("Nije definisana promenljiva! ");
+    }
+    $$ = new Matrica(*it->second);
+  }
+  ;
+
+NIZ_REDOVA: NIZ_REDOVA ';' NIZ_BROJEVA {
+        $$ = $1;
+        $$->push_back(*$3);
+}
+            | NIZ_BROJEVA{
+                $$ = new vector<vector<int>>();
+                $$->push_back(*$1);
+            }
+            ;
+
+NIZ_BROJEVA: NIZ_BROJEVA ',' broj{
+    $$ = $1;
+    $$->push_back($3);
+}
+            | broj {
+                $$ = new vector<int>();
+                $$->push_back($1);
+            }
+            ;
+
+%%
+extern int yydebug;
+
+int main()
+{   
+    // yydebug = 1;
+    if(yyparse() == 0)
+        cout<<"Sve ok! "<<endl;
+
+    for(auto &par: promenljive)
+    {
+        delete par.second;
+    }
+    return 0;
+}
